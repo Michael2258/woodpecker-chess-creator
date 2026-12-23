@@ -13,8 +13,28 @@ export interface PuzzleSet {
   id: Id
   name: string
   description: string
+  /** The folder this set is in. Missing, or naming a deleted folder, means no folder. */
+  folderId?: Id
   createdAt: number
   updatedAt: number
+}
+
+/**
+ * A named group of sets. Folders are kept in the same table as sets (and sync
+ * as kind 'set'), told apart by `type`. That way the cloud table and older
+ * versions of the app on another device need no change to carry them.
+ */
+export interface Folder {
+  id: Id
+  type: 'folder'
+  name: string
+  description: string
+  createdAt: number
+  updatedAt: number
+}
+
+export function isFolder(record: PuzzleSet | Folder): record is Folder {
+  return 'type' in record && record.type === 'folder'
 }
 
 export interface Puzzle {

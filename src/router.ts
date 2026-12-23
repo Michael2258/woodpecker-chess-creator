@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react'
  */
 export type Route =
   | { name: 'home' }
+  | { name: 'folder'; folderId: string }
   | { name: 'set'; setId: string }
   | { name: 'newPuzzle'; setId: string }
   | { name: 'solve'; setId: string }
@@ -17,6 +18,7 @@ export function parseRoute(hash: string): Route {
   if (/(access_token|error_description)=/.test(hash)) return { name: 'home' }
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
   if (parts.length === 0) return { name: 'home' }
+  if (parts[0] === 'folders' && parts.length === 2) return { name: 'folder', folderId: parts[1] }
   if (parts[0] === 'sets' && parts[1]) {
     const setId = parts[1]
     if (parts.length === 2) return { name: 'set', setId }
@@ -31,6 +33,7 @@ export function parseRoute(hash: string): Route {
 
 export const paths = {
   home: () => '#/',
+  folder: (folderId: string) => `#/folders/${encodeURIComponent(folderId)}`,
   set: (setId: string) => `#/sets/${encodeURIComponent(setId)}`,
   solve: (setId: string) => `#/sets/${encodeURIComponent(setId)}/solve`,
   newPuzzle: (setId: string) => `#/sets/${encodeURIComponent(setId)}/puzzles/new`,

@@ -1,3 +1,4 @@
+import { FolderPage } from './pages/FolderPage'
 import { HomePage } from './pages/HomePage'
 import { PuzzleEditorPage } from './pages/PuzzleEditorPage'
 import { SetPage } from './pages/SetPage'
@@ -23,6 +24,7 @@ export default function App() {
       </header>
       <main>
         {route.name === 'home' && <HomePage />}
+        {route.name === 'folder' && <FolderPage key={route.folderId} folderId={route.folderId} />}
         {route.name === 'set' && <SetPage setId={route.setId} />}
         {route.name === 'solve' && <SolvePage setId={route.setId} />}
         {route.name === 'newPuzzle' && <PuzzleEditorPage setId={route.setId} />}

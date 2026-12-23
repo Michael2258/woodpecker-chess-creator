@@ -1,76 +1,114 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
 import { BackupCard } from '../components/BackupCard'
+import { CreateSetCard } from '../components/CreateSetCard'
+import { SetGrid } from '../components/SetGrid'
 import { SyncCard } from '../components/SyncCard'
-import { MarkdownImport } from '../components/MarkdownImport'
 import { repo } from '../repo'
-import { navigate, paths } from '../router'
-
-async function loadSets() {
-  const list = await repo.listSets()
-  return Promise.all(list.map(async (s) => ({ ...s, puzzleCount: (await repo.listPuzzles(s.id)).length })))
-}
+import { paths } from '../router'
+import { loadLibrary } from './library'
 
 export function HomePage() {
-  const sets = useLiveQuery(loadSets)
+  const library = useLiveQuery(loadLibrary)
+  return (
+    <>
+      <CreateSetCard />
+      {library === undefined ? <p className="muted">Loading…</p> : <Library {...library} />}
+      <SyncCard />
+      <BackupCard />
+    </>
+  )
+}
+
+function Library({ folders, sets }: Awaited<ReturnType<typeof loadLibrary>>) {
+  const [adding, setAdding] = useState(false)
+  // A set whose folder was deleted on another device shows up here again.
+  const loose = sets.filter((s) => !folders.some((f) => f.id === s.folderId))
+
+  return (
+    <>
+      <div className="row spread section-title">
+        <h2>Folders</h2>
+        {!adding && (
+          <button className="secondary" onClick={() => setAdding(true)}>
+            New folder
+          </button>
+        )}
+      </div>
+      {adding && <NewFolderForm onDone={() => setAdding(false)} />}
+      {folders.length === 0
+        ? !adding && <p className="muted">No folders yet. Use them to group your sets.</p>
+        : (
+          <ul className="set-grid">
+            {folders.map((f) => {
+              const count = sets.filter((s) => s.folderId === f.id).length
+              return (
+                <li key={f.id} className="set-card folder-card">
+                  <a className="set-link" href={paths.folder(f.id)}>
+                    <span className="set-name">
+                      <FolderIcon /> {f.name}
+                    </span>
+                    <span className="muted small">
+                      {count} {count === 1 ? 'set' : 'sets'}
+                    </span>
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+
+      <h2 className="section-title">{folders.length ? 'Sets not in a folder' : 'Your sets'}</h2>
+      {sets.length === 0 ? (
+        <p className="muted">No sets yet. Create one above to get started.</p>
+      ) : loose.length === 0 ? (
+        <p className="muted">All your sets are in folders.</p>
+      ) : (
+        <SetGrid sets={loose} folders={folders} />
+      )}
+    </>
+  )
+}
+
+function NewFolderForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     try {
-      const set = await repo.createSet(name)
-      setName('')
-      setError(null)
-      navigate(paths.set(set.id))
+      await repo.createFolder(name)
+      onDone()
     } catch (err) {
       setError((err as Error).message)
     }
   }
 
   return (
-    <>
-      <section className="card">
-        <h2>Create a set</h2>
-        <form className="inline" onSubmit={onCreate}>
-          <input
-            type="text"
-            placeholder="Set name, e.g. Simple exercises 1–50"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-label="New set name"
-          />
-          <button type="submit">Create set</button>
-        </form>
-        {error && <p className="error">{error}</p>}
-        <div className="import-block">
-          <MarkdownImport target={{ kind: 'newSet' }} label="Or import a set from a .md file" />
-        </div>
-      </section>
+    <form className="stack" onSubmit={onCreate}>
+      <div className="inline-fields">
+        <input
+          type="text"
+          placeholder="Folder name, e.g. Openings"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-label="New folder name"
+          autoFocus
+        />
+        <button type="submit">Create folder</button>
+        <button type="button" className="secondary" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </form>
+  )
+}
 
-      <h2 className="section-title">Your sets</h2>
-      {sets === undefined ? (
-        <p className="muted">Loading…</p>
-      ) : sets.length === 0 ? (
-        <p className="muted">No sets yet. Create one above to get started.</p>
-      ) : (
-        <ul className="set-grid">
-          {sets.map((s) => (
-            <li key={s.id}>
-              <a className="set-card" href={paths.set(s.id)}>
-                <span className="set-name">{s.name}</span>
-                {s.description && <span className="set-desc">{s.description}</span>}
-                <span className="muted small">
-                  {s.puzzleCount} {s.puzzleCount === 1 ? 'puzzle' : 'puzzles'}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <SyncCard />
-      <BackupCard />
-    </>
+function FolderIcon() {
+  return (
+    <svg className="folder-icon" viewBox="0 0 20 16" aria-hidden="true">
+      <path d="M2 1h5.5l2 2.5H18a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z" />
+    </svg>
   )
 }

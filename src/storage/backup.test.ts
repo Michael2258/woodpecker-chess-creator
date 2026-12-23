@@ -21,7 +21,7 @@ describe('backup', () => {
 
     const text = JSON.stringify(await exportBackup(computer))
     const backup = parseBackup(text)
-    expect(countBackup(backup)).toEqual({ sets: 1, puzzles: 1, cycles: 1, attempts: 1 })
+    expect(countBackup(backup)).toEqual({ folders: 0, sets: 1, puzzles: 1, cycles: 1, attempts: 1 })
     await restoreBackup(phone, backup)
 
     const b = createRepository(phone)

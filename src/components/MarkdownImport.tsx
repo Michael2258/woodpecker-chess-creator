@@ -4,7 +4,7 @@ import { formatLine, solverColor } from '../chess/puzzle'
 import { repo } from '../repo'
 import { navigate, paths } from '../router'
 
-type Target = { kind: 'newSet' } | { kind: 'set'; setId: string }
+type Target = { kind: 'newSet'; folderId?: string } | { kind: 'set'; setId: string }
 
 /**
  * Lets the user pick a .md file of puzzles, previews what was found in it,
@@ -17,6 +17,8 @@ export function MarkdownImport({ target, label }: { target: Target; label: strin
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
+
+  const folderName = target.kind === 'newSet' && !target.folderId ? file?.parsed.folder : ''
 
   async function onPick(f: File | undefined) {
     if (input.current) input.current.value = ''
@@ -39,12 +41,17 @@ export function MarkdownImport({ target, label }: { target: Target; label: strin
     setError(null)
     try {
       if (target.kind === 'newSet') {
-        const set = await repo.createSet(setName)
+        // Inside a folder the set goes there; otherwise the file can name a folder.
+        const set = await repo.createSet(setName, '', target.folderId)
         try {
           await repo.addPuzzles(set.id, file.parsed.puzzles)
         } catch (err) {
           await repo.deleteSet(set.id)
           throw err
+        }
+        if (folderName) {
+          const folder = (await repo.findFolder(folderName)) ?? (await repo.createFolder(folderName))
+          await repo.moveSet(set.id, folder.id)
         }
         navigate(paths.set(set.id))
       } else {
@@ -115,6 +122,12 @@ export function MarkdownImport({ target, label }: { target: Target; label: strin
           Set name
           <input type="text" value={setName} onChange={(e) => setSetName(e.target.value)} />
         </label>
+      )}
+
+      {folderName && puzzles.length > 0 && (
+        <p className="small">
+          Goes in the folder <strong>{folderName}</strong>, which is created if you don't have it yet.
+        </p>
       )}
 
       {puzzles.length > 0 && (

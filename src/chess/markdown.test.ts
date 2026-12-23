@@ -74,4 +74,10 @@ describe('parseMarkdownPuzzles', () => {
     expect(a.ticks).toEqual(['1.Nf7#', '1.Nxh7'])
     expect(b.ticks).toBeUndefined()
   })
+
+  it('reads the folder only from above the first puzzle', () => {
+    const puzzle = '## A\n**Folder:** Not this\n```\n[FEN "6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1"]\n\n1. Nf7#\n```\n'
+    expect(parseMarkdownPuzzles(`# Set\n\n**Folder:** Openings\n\n${puzzle}`).folder).toBe('Openings')
+    expect(parseMarkdownPuzzles(`# Set\n\n${puzzle}`).folder).toBe('')
+  })
 })
