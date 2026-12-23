@@ -192,4 +192,42 @@ describe('repository', () => {
     // Importing the same file again changes nothing.
     expect((await repo.updateFromImport(set.id, file)).updated).toBe(0)
   })
+
+  it('splits a set by opening, moving notes and progress along', async () => {
+    const folder = await repo.createFolder('Openings')
+    const set = await repo.createSet('All', '', folder.id)
+    const [a, b1, b2] = await repo.addPuzzles(set.id, [
+      { fen: FEN, solution: ['Qxf7#'], title: 'Catalan: main line', note: 'mine' },
+      { fen: FEN, solution: ['Qxf7#'], title: 'Slav, sidelines: main line' },
+      { fen: FEN, solution: ['Qxf7#'], title: 'Slav, sidelines: 4...g6' },
+    ])
+    const c = await repo.startCycle(set.id)
+    await repo.recordAttempt(c.id, { puzzleId: a.id, solved: true, timeMs: 1, sessionId: 's' })
+    await repo.recordAttempt(c.id, { puzzleId: b1.id, solved: false, timeMs: 1 })
+
+    await repo.splitSet(set.id)
+    const [first, second, ...none] = await repo.listSets()
+    expect(none).toEqual([])
+    expect([first, second].map((s) => [s.name, s.folderId])).toEqual([['Catalan', folder.id], ['Slav, sidelines', folder.id]])
+    expect((await repo.listPuzzles(first.id)).map((p) => [p.id, p.note])).toEqual([[a.id, 'mine']])
+    expect((await repo.listPuzzles(second.id)).map((p) => [p.id, p.order])).toEqual([[b1.id, 0], [b2.id, 1]])
+
+    // Catalan was finished; the Slav cycle carries on where it was.
+    const [done] = await repo.listCycles(first.id)
+    expect(done.completedAt).not.toBeNull()
+    expect(done.attempts).toMatchObject([{ puzzleId: a.id, solved: true, sessionId: 's' }])
+    const open = await repo.currentCycle(second.id)
+    expect(open?.attempts.map((x) => x.puzzleId)).toEqual([b1.id])
+    expect(await repo.listCycles(set.id)).toEqual([])
+  })
+
+  it('does not split a set without grouped titles', async () => {
+    const set = await repo.createSet('S')
+    await repo.addPuzzles(set.id, [
+      { fen: FEN, solution: ['Qxf7#'], title: 'Catalan: main line' },
+      { fen: FEN, solution: ['Qxf7#'], title: '2. Steinitz' },
+    ])
+    await expect(repo.splitSet(set.id)).rejects.toThrow(/no groups/)
+    expect(await repo.listPuzzles(set.id)).toHaveLength(2)
+  })
 })

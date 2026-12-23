@@ -162,4 +162,23 @@ describe('sync', () => {
     expect((await b.repo.getSet(set.id))?.folderId).toBeUndefined()
     expect(await b.sync()).toEqual({ pulled: 0, pushed: 0 })
   })
+
+  it('carries a split set to the other device', async () => {
+    const a = device()
+    const b = device()
+    const set = await a.repo.createSet('All')
+    await a.repo.addPuzzles(set.id, [
+      { fen: FEN, solution: ['Qxf7#'], title: 'Catalan: main line' },
+      { fen: FEN, solution: ['Qxf7#'], title: 'Slav: main line' },
+    ])
+    await a.sync()
+    await b.sync()
+    await a.repo.splitSet(set.id)
+    await a.sync()
+    await b.sync()
+    const sets = await b.repo.listSets()
+    expect(sets.map((s) => s.name)).toEqual(['Catalan', 'Slav'])
+    for (const s of sets) expect(await b.repo.listPuzzles(s.id)).toHaveLength(1)
+    expect(await b.sync()).toEqual({ pulled: 0, pushed: 0 })
+  })
 })

@@ -1,6 +1,7 @@
 import Dexie from 'dexie'
 import { isFolder, type Attempt, type Cycle, type Folder, type Id, type Puzzle, type PuzzleSet } from '../model/types'
 import { normalizeSolution } from '../chess/puzzle'
+import { groupByTitle, splitCycles } from '../model/split'
 import type { WoodpeckerDB } from './db'
 
 const newId = (): Id => crypto.randomUUID()
@@ -97,6 +98,41 @@ export function createRepository(db: WoodpeckerDB, now: () => number = Date.now)
         await db.puzzles.where('setId').equals(id).delete()
         await db.cycles.where('setId').equals(id).delete()
         await db.sets.delete(id)
+      })
+    },
+
+    /**
+     * Replaces a set with one set per opening (see groupByTitle), in the same
+     * folder. Puzzles move with their notes, and each new set gets its share
+     * of the training history.
+     */
+    async splitSet(id: Id): Promise<PuzzleSet[]> {
+      return db.transaction('rw', db.sets, db.puzzles, db.cycles, async () => {
+        const original = await this.getSet(id)
+        if (!original) throw new Error('Set not found.')
+        const groups = groupByTitle(await this.listPuzzles(id))
+        if (groups.length === 0) throw new Error('This set has no groups to split into.')
+        const cycles = await this.listCycles(id)
+        const t = now()
+        const created: PuzzleSet[] = []
+        for (const [i, group] of groups.entries()) {
+          // Lists show the latest change first, so count down to keep the groups in order.
+          const set: PuzzleSet = {
+            id: newId(),
+            name: group.name,
+            description: original.description,
+            ...(original.folderId ? { folderId: original.folderId } : {}),
+            createdAt: t,
+            updatedAt: t - i,
+          }
+          created.push(set)
+          await db.sets.add(set)
+          await db.puzzles.bulkPut(group.puzzles.map((p, order) => ({ ...p, setId: set.id, order, updatedAt: t })))
+          await db.cycles.bulkAdd(splitCycles(cycles, group.puzzles, set.id, newId))
+        }
+        await db.cycles.where('setId').equals(id).delete()
+        await db.sets.delete(id)
+        return created
       })
     },
 
