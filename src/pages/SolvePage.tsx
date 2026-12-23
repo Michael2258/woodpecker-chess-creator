@@ -2,6 +2,7 @@ import { Chess } from 'chess.js'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CycleHistory } from '../components/CycleHistory'
+import { NoteLinks } from '../components/NoteLinks'
 import { ScoreCard } from '../components/ScoreCard'
 import { SessionsTable } from '../components/SessionsTable'
 import { PlayBoard, type BoardMove } from '../components/PlayBoard'
@@ -501,6 +502,7 @@ function NoteEditor({ puzzle }: { puzzle: Puzzle }) {
           placeholder="Themes, what you missed, anything to remember next cycle"
         />
       </label>
+      <NoteLinks note={note} />
       <div className="row">
         <button
           className="secondary"

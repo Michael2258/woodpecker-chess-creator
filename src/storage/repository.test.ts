@@ -129,7 +129,7 @@ describe('repository', () => {
     const set = await repo.createSet('S')
     const p = await repo.addPuzzle(set.id, { fen: FEN, solution: ['Qxf7#'] })
     const other = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
-    const { updated, rest } = await repo.fillTicks(set.id, [
+    const { updated, rest } = await repo.updateFromImport(set.id, [
       { fen: FEN, solution: ['h5f7'], ticks: ['4.Qxf7#'] },
       { fen: other, solution: ['e5'] },
     ])
@@ -175,5 +175,21 @@ describe('repository', () => {
     expect(await repo.listFolders()).toEqual([])
     expect((await repo.getSet(set.id))?.folderId).toBeUndefined()
     expect(await repo.listPuzzles(set.id)).toHaveLength(1)
+  })
+
+  it('extends the notes of puzzles already in the set, but keeps notes the user changed', async () => {
+    const set = await repo.createSet('S')
+    const other = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+    const a = { fen: FEN, solution: ['Qxf7#'], note: 'Mate.' }
+    const b = { fen: other, solution: ['e5'], note: 'My own words' }
+    await repo.addPuzzles(set.id, [a, b])
+    const file = [
+      { ...a, note: 'Mate. https://lichess.org/x' },
+      { ...b, note: 'Open game. https://lichess.org/y' },
+    ]
+    expect(await repo.updateFromImport(set.id, file)).toEqual({ updated: 1, rest: [] })
+    expect((await repo.listPuzzles(set.id)).map((p) => p.note)).toEqual(['Mate. https://lichess.org/x', 'My own words'])
+    // Importing the same file again changes nothing.
+    expect((await repo.updateFromImport(set.id, file)).updated).toBe(0)
   })
 })

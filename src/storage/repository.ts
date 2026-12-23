@@ -186,12 +186,13 @@ export function createRepository(db: WoodpeckerDB, now: () => number = Date.now)
     },
 
     /**
-     * Fills in the ticked moves of puzzles already in the set from imported
-     * copies (same position and line), so a set imported before ticks were
-     * marked can be updated without losing its training history. Returns
+     * Updates puzzles already in the set from imported copies (same position
+     * and line), so a newer file can be imported without losing training
+     * history. Ticked moves are replaced. A note is only replaced when the
+     * imported one starts with it, so nothing the user wrote is lost. Returns
      * the inputs that matched no existing puzzle.
      */
-    async fillTicks(setId: Id, inputs: PuzzleInput[]): Promise<{ updated: number; rest: PuzzleInput[] }> {
+    async updateFromImport(setId: Id, inputs: PuzzleInput[]): Promise<{ updated: number; rest: PuzzleInput[] }> {
       return db.transaction('rw', db.puzzles, async () => {
         const existing = await this.listPuzzles(setId)
         const key = (fen: string, solution: string[]) => `${fen}|${solution.join(' ')}`
@@ -205,9 +206,13 @@ export function createRepository(db: WoodpeckerDB, now: () => number = Date.now)
             rest.push(input)
             continue
           }
+          const changes: Partial<Puzzle> = {}
           const ticks = input.ticks ?? []
-          if (ticks.length && ticks.join() !== (match.ticks ?? []).join()) {
-            await db.puzzles.update(match.id, { ticks, updatedAt: now() })
+          if (ticks.length && ticks.join() !== (match.ticks ?? []).join()) changes.ticks = ticks
+          const note = input.note ?? ''
+          if (note !== match.note && note.startsWith(match.note.trim())) changes.note = note
+          if (Object.keys(changes).length) {
+            await db.puzzles.update(match.id, { ...changes, updatedAt: now() })
             updated++
           }
         }
