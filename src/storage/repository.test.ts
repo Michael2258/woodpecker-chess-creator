@@ -129,7 +129,7 @@ describe('repository', () => {
     const set = await repo.createSet('S')
     const p = await repo.addPuzzle(set.id, { fen: FEN, solution: ['Qxf7#'] })
     const other = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
-    const { updated, rest } = await repo.fillTicks(set.id, [
+    const { updated, rest } = await repo.updateFromImport(set.id, [
       { fen: FEN, solution: ['h5f7'], ticks: ['4.Qxf7#'] },
       { fen: other, solution: ['e5'] },
     ])
@@ -175,5 +175,59 @@ describe('repository', () => {
     expect(await repo.listFolders()).toEqual([])
     expect((await repo.getSet(set.id))?.folderId).toBeUndefined()
     expect(await repo.listPuzzles(set.id)).toHaveLength(1)
+  })
+
+  it('extends the notes of puzzles already in the set, but keeps notes the user changed', async () => {
+    const set = await repo.createSet('S')
+    const other = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+    const a = { fen: FEN, solution: ['Qxf7#'], note: 'Mate.' }
+    const b = { fen: other, solution: ['e5'], note: 'My own words' }
+    await repo.addPuzzles(set.id, [a, b])
+    const file = [
+      { ...a, note: 'Mate. https://lichess.org/x' },
+      { ...b, note: 'Open game. https://lichess.org/y' },
+    ]
+    expect(await repo.updateFromImport(set.id, file)).toEqual({ updated: 1, rest: [] })
+    expect((await repo.listPuzzles(set.id)).map((p) => p.note)).toEqual(['Mate. https://lichess.org/x', 'My own words'])
+    // Importing the same file again changes nothing.
+    expect((await repo.updateFromImport(set.id, file)).updated).toBe(0)
+  })
+
+  it('splits a set by opening, moving notes and progress along', async () => {
+    const folder = await repo.createFolder('Openings')
+    const set = await repo.createSet('All', '', folder.id)
+    const [a, b1, b2] = await repo.addPuzzles(set.id, [
+      { fen: FEN, solution: ['Qxf7#'], title: 'Catalan: main line', note: 'mine' },
+      { fen: FEN, solution: ['Qxf7#'], title: 'Slav, sidelines: main line' },
+      { fen: FEN, solution: ['Qxf7#'], title: 'Slav, sidelines: 4...g6' },
+    ])
+    const c = await repo.startCycle(set.id)
+    await repo.recordAttempt(c.id, { puzzleId: a.id, solved: true, timeMs: 1, sessionId: 's' })
+    await repo.recordAttempt(c.id, { puzzleId: b1.id, solved: false, timeMs: 1 })
+
+    await repo.splitSet(set.id)
+    const [first, second, ...none] = await repo.listSets()
+    expect(none).toEqual([])
+    expect([first, second].map((s) => [s.name, s.folderId])).toEqual([['Catalan', folder.id], ['Slav, sidelines', folder.id]])
+    expect((await repo.listPuzzles(first.id)).map((p) => [p.id, p.note])).toEqual([[a.id, 'mine']])
+    expect((await repo.listPuzzles(second.id)).map((p) => [p.id, p.order])).toEqual([[b1.id, 0], [b2.id, 1]])
+
+    // Catalan was finished; the Slav cycle carries on where it was.
+    const [done] = await repo.listCycles(first.id)
+    expect(done.completedAt).not.toBeNull()
+    expect(done.attempts).toMatchObject([{ puzzleId: a.id, solved: true, sessionId: 's' }])
+    const open = await repo.currentCycle(second.id)
+    expect(open?.attempts.map((x) => x.puzzleId)).toEqual([b1.id])
+    expect(await repo.listCycles(set.id)).toEqual([])
+  })
+
+  it('does not split a set without grouped titles', async () => {
+    const set = await repo.createSet('S')
+    await repo.addPuzzles(set.id, [
+      { fen: FEN, solution: ['Qxf7#'], title: 'Catalan: main line' },
+      { fen: FEN, solution: ['Qxf7#'], title: '2. Steinitz' },
+    ])
+    await expect(repo.splitSet(set.id)).rejects.toThrow(/no groups/)
+    expect(await repo.listPuzzles(set.id)).toHaveLength(2)
   })
 })

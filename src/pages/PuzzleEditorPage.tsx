@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { NoteLinks } from '../components/NoteLinks'
 import { PlayBoard, type BoardMove } from '../components/PlayBoard'
 import { CopyFenButton } from '../components/CopyFenButton'
 import { PositionEditor } from '../components/PositionEditor'
@@ -252,6 +253,7 @@ function Editor({ setId, setName, puzzle }: { setId: string; setName: string; pu
                   Note
                   <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Themes, what you missed, anything to remember" />
                 </label>
+                <NoteLinks note={note} />
                 <div className="row wrap">
                   <button onClick={() => save(false)} disabled={saving || solution.length === 0}>
                     Save puzzle

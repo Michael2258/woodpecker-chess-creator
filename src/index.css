@@ -103,6 +103,7 @@ form.inline input, .inline-fields input { flex: 1 1 220px; }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   transition: border-color 0.15s, transform 0.15s;
 }
+.note-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; overflow-wrap: anywhere; }
 .set-link { display: flex; flex-direction: column; gap: 4px; color: var(--text); text-decoration: none; }
 .set-card:hover { border-color: var(--accent); transform: translateY(-1px); }
 .set-name { font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }

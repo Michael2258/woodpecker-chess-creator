@@ -6,6 +6,7 @@ import type { Cycle, Folder, Puzzle, PuzzleSet } from '../model/types'
 import { CycleHistory } from '../components/CycleHistory'
 import { FolderSelect } from '../components/FolderSelect'
 import { MarkdownImport } from '../components/MarkdownImport'
+import { SplitSet } from '../components/SplitSet'
 import { repo } from '../repo'
 import { navigate, paths } from '../router'
 
@@ -108,6 +109,7 @@ function SetView({
         {!editing && (
           <div className="import-block">
             <MarkdownImport target={{ kind: 'set', setId: set.id }} label="Import puzzles from a .md file" />
+            <SplitSet set={set} puzzles={puzzles} inFolder={folder !== undefined} />
           </div>
         )}
       </section>

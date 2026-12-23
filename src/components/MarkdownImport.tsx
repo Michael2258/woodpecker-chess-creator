@@ -55,15 +55,15 @@ export function MarkdownImport({ target, label }: { target: Target; label: strin
         }
         navigate(paths.set(set.id))
       } else {
-        // Puzzles already in the set aren't added twice; their ticked moves are updated instead.
-        const { updated, rest } = await repo.fillTicks(target.setId, file.parsed.puzzles)
+        // Puzzles already in the set aren't added twice; their ticked moves and notes are updated instead.
+        const { updated, rest } = await repo.updateFromImport(target.setId, file.parsed.puzzles)
         await repo.addPuzzles(target.setId, rest)
         const parts = [`Added ${rest.length} ${rest.length === 1 ? 'puzzle' : 'puzzles'}.`]
         const already = file.parsed.puzzles.length - rest.length
         if (already) {
           parts.push(
             `${already} ${already === 1 ? 'was' : 'were'} already in this set` +
-              (updated ? `; updated the ticked moves of ${updated}.` : '.'),
+              (updated ? `; updated ${updated} of them.` : '.'),
           )
         }
         setDone(parts.join(' '))
@@ -111,7 +111,7 @@ export function MarkdownImport({ target, label }: { target: Target; label: strin
             ? 'No puzzles with a solution were found in this file.'
             : `Found ${puzzles.length} ${puzzles.length === 1 ? 'puzzle' : 'puzzles'}${
                 target.kind === 'set'
-                  ? '. New ones are added at the end of this set; ones already in it get their ticked moves updated'
+                  ? '. New ones are added at the end of this set; ones already in it get their ticked moves and notes updated, but notes you edited are kept'
                   : ''
               }.`}
         </p>

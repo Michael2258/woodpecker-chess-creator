@@ -1,6 +1,7 @@
 import Dexie from 'dexie'
 import { isFolder, type Attempt, type Cycle, type Folder, type Id, type Puzzle, type PuzzleSet } from '../model/types'
 import { normalizeSolution } from '../chess/puzzle'
+import { groupByTitle, splitCycles } from '../model/split'
 import type { WoodpeckerDB } from './db'
 
 const newId = (): Id => crypto.randomUUID()
@@ -100,6 +101,41 @@ export function createRepository(db: WoodpeckerDB, now: () => number = Date.now)
       })
     },
 
+    /**
+     * Replaces a set with one set per opening (see groupByTitle), in the same
+     * folder. Puzzles move with their notes, and each new set gets its share
+     * of the training history.
+     */
+    async splitSet(id: Id): Promise<PuzzleSet[]> {
+      return db.transaction('rw', db.sets, db.puzzles, db.cycles, async () => {
+        const original = await this.getSet(id)
+        if (!original) throw new Error('Set not found.')
+        const groups = groupByTitle(await this.listPuzzles(id))
+        if (groups.length === 0) throw new Error('This set has no groups to split into.')
+        const cycles = await this.listCycles(id)
+        const t = now()
+        const created: PuzzleSet[] = []
+        for (const [i, group] of groups.entries()) {
+          // Lists show the latest change first, so count down to keep the groups in order.
+          const set: PuzzleSet = {
+            id: newId(),
+            name: group.name,
+            description: original.description,
+            ...(original.folderId ? { folderId: original.folderId } : {}),
+            createdAt: t,
+            updatedAt: t - i,
+          }
+          created.push(set)
+          await db.sets.add(set)
+          await db.puzzles.bulkPut(group.puzzles.map((p, order) => ({ ...p, setId: set.id, order, updatedAt: t })))
+          await db.cycles.bulkAdd(splitCycles(cycles, group.puzzles, set.id, newId))
+        }
+        await db.cycles.where('setId').equals(id).delete()
+        await db.sets.delete(id)
+        return created
+      })
+    },
+
     // ---- Puzzles ----
     async listPuzzles(setId: Id): Promise<Puzzle[]> {
       return db.puzzles.where('[setId+order]').between([setId, Dexie.minKey], [setId, Dexie.maxKey]).toArray()
@@ -186,12 +222,13 @@ export function createRepository(db: WoodpeckerDB, now: () => number = Date.now)
     },
 
     /**
-     * Fills in the ticked moves of puzzles already in the set from imported
-     * copies (same position and line), so a set imported before ticks were
-     * marked can be updated without losing its training history. Returns
+     * Updates puzzles already in the set from imported copies (same position
+     * and line), so a newer file can be imported without losing training
+     * history. Ticked moves are replaced. A note is only replaced when the
+     * imported one starts with it, so nothing the user wrote is lost. Returns
      * the inputs that matched no existing puzzle.
      */
-    async fillTicks(setId: Id, inputs: PuzzleInput[]): Promise<{ updated: number; rest: PuzzleInput[] }> {
+    async updateFromImport(setId: Id, inputs: PuzzleInput[]): Promise<{ updated: number; rest: PuzzleInput[] }> {
       return db.transaction('rw', db.puzzles, async () => {
         const existing = await this.listPuzzles(setId)
         const key = (fen: string, solution: string[]) => `${fen}|${solution.join(' ')}`
@@ -205,9 +242,13 @@ export function createRepository(db: WoodpeckerDB, now: () => number = Date.now)
             rest.push(input)
             continue
           }
+          const changes: Partial<Puzzle> = {}
           const ticks = input.ticks ?? []
-          if (ticks.length && ticks.join() !== (match.ticks ?? []).join()) {
-            await db.puzzles.update(match.id, { ticks, updatedAt: now() })
+          if (ticks.length && ticks.join() !== (match.ticks ?? []).join()) changes.ticks = ticks
+          const note = input.note ?? ''
+          if (note !== match.note && note.startsWith(match.note.trim())) changes.note = note
+          if (Object.keys(changes).length) {
+            await db.puzzles.update(match.id, { ...changes, updatedAt: now() })
             updated++
           }
         }
