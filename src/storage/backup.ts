@@ -1,8 +1,8 @@
-import type { Cycle, Puzzle, PuzzleSet } from '../model/types'
+import { isFolder, type Cycle, type Folder, type Puzzle, type PuzzleSet } from '../model/types'
 import type { WoodpeckerDB } from './db'
 
 /**
- * A full copy of everything the app keeps on this device: sets, puzzles
+ * A full copy of everything the app keeps on this device: sets and folders, puzzles
  * (with notes and ticks) and cycles (with every attempt and session).
  * Used to move training between devices, e.g. computer and phone.
  */
@@ -10,12 +10,14 @@ export interface Backup {
   app: 'woodpecker'
   version: 1
   exportedAt: number
-  sets: PuzzleSet[]
+  /** Sets, and the folders that group them. */
+  sets: (PuzzleSet | Folder)[]
   puzzles: Puzzle[]
   cycles: Cycle[]
 }
 
 export interface BackupCounts {
+  folders: number
   sets: number
   puzzles: number
   cycles: number
@@ -23,8 +25,10 @@ export interface BackupCounts {
 }
 
 export function countBackup(b: Pick<Backup, 'sets' | 'puzzles' | 'cycles'>): BackupCounts {
+  const folders = b.sets.filter(isFolder).length
   return {
-    sets: b.sets.length,
+    folders,
+    sets: b.sets.length - folders,
     puzzles: b.puzzles.length,
     cycles: b.cycles.length,
     attempts: b.cycles.reduce((n, c) => n + c.attempts.length, 0),

@@ -139,4 +139,27 @@ describe('sync', () => {
       expect((await d.repo.listSets()).map((s) => s.name).sort()).toEqual(['From computer', 'Made offline'])
     }
   })
+
+  it('carries folders and moves between devices, using only the kinds the cloud table allows', async () => {
+    const a = device()
+    const b = device()
+    const folder = await a.repo.createFolder('Openings')
+    const set = await a.repo.createSet('Catalan')
+    await a.sync()
+    await b.sync()
+    expect((await b.repo.listFolders()).map((f) => f.name)).toEqual(['Openings'])
+    expect([...cloud.rows.values()].every((r) => ['set', 'puzzle', 'cycle'].includes(r.kind))).toBe(true)
+
+    await b.repo.moveSet(set.id, folder.id)
+    await b.sync()
+    await a.sync()
+    expect((await a.repo.getSet(set.id))?.folderId).toBe(folder.id)
+
+    await a.repo.deleteFolder(folder.id)
+    await a.sync()
+    await b.sync()
+    expect(await b.repo.listFolders()).toEqual([])
+    expect((await b.repo.getSet(set.id))?.folderId).toBeUndefined()
+    expect(await b.sync()).toEqual({ pulled: 0, pushed: 0 })
+  })
 })

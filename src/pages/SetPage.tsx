@@ -2,8 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
 import { formatLine, solverColor } from '../chess/puzzle'
 import { displayTitle } from '../model/display'
-import type { Cycle, Puzzle, PuzzleSet } from '../model/types'
+import type { Cycle, Folder, Puzzle, PuzzleSet } from '../model/types'
 import { CycleHistory } from '../components/CycleHistory'
+import { FolderSelect } from '../components/FolderSelect'
 import { MarkdownImport } from '../components/MarkdownImport'
 import { repo } from '../repo'
 import { navigate, paths } from '../router'
@@ -14,6 +15,7 @@ export function SetPage({ setId }: { setId: string }) {
       set: await repo.getSet(setId),
       puzzles: await repo.listPuzzles(setId),
       cycles: await repo.listCycles(setId),
+      folders: await repo.listFolders(),
     }),
     [setId],
   )
@@ -29,10 +31,21 @@ export function SetPage({ setId }: { setId: string }) {
       </section>
     )
   }
-  return <SetView set={data.set} puzzles={data.puzzles} cycles={data.cycles} />
+  return <SetView set={data.set} puzzles={data.puzzles} cycles={data.cycles} folders={data.folders} />
 }
 
-function SetView({ set, puzzles, cycles }: { set: PuzzleSet; puzzles: Puzzle[]; cycles: Cycle[] }) {
+function SetView({
+  set,
+  puzzles,
+  cycles,
+  folders,
+}: {
+  set: PuzzleSet
+  puzzles: Puzzle[]
+  cycles: Cycle[]
+  folders: Folder[]
+}) {
+  const folder = folders.find((f) => f.id === set.folderId)
   const [editing, setEditing] = useState(false)
 
   async function move(index: number, delta: number) {
@@ -51,13 +64,17 @@ function SetView({ set, puzzles, cycles }: { set: PuzzleSet; puzzles: Puzzle[]; 
   async function deleteSet() {
     if (!confirm(`Delete "${set.name}" with its ${puzzles.length} puzzles and training history? This can't be undone.`)) return
     await repo.deleteSet(set.id)
-    navigate(paths.home())
+    navigate(folder ? paths.folder(folder.id) : paths.home())
   }
 
   return (
     <>
       <nav className="crumbs">
-        <a href={paths.home()}>← Your sets</a>
+        {folder ? (
+          <a href={paths.folder(folder.id)}>← {folder.name}</a>
+        ) : (
+          <a href={paths.home()}>← Your sets</a>
+        )}
       </nav>
 
       <section className="card">
@@ -71,6 +88,7 @@ function SetView({ set, puzzles, cycles }: { set: PuzzleSet; puzzles: Puzzle[]; 
               <p className="muted small">
                 {puzzles.length} {puzzles.length === 1 ? 'puzzle' : 'puzzles'}
               </p>
+              <FolderSelect set={set} folders={folders} />
             </div>
             <div className="row wrap">
               <button className="secondary" onClick={() => setEditing(true)}>

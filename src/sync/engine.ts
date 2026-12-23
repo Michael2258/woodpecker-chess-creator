@@ -1,8 +1,9 @@
-import type { Attempt, Cycle, Puzzle, PuzzleSet } from '../model/types'
+import type { Attempt, Cycle, Folder, Puzzle, PuzzleSet } from '../model/types'
 import type { WoodpeckerDB } from '../storage/db'
 
+/** Folders travel as kind 'set', since they share the sets table. */
 export type Kind = 'set' | 'puzzle' | 'cycle'
-type AnyRecord = PuzzleSet | Puzzle | Cycle
+type AnyRecord = PuzzleSet | Folder | Puzzle | Cycle
 
 /** One record as stored in the cloud. */
 export interface RemoteRow {
@@ -71,8 +72,8 @@ export function mergeCycles(a: Cycle, b: Cycle): Cycle {
 /** Decides what to keep when a record changed both here and in the cloud. */
 function resolve(kind: Kind, local: AnyRecord, remote: AnyRecord): AnyRecord {
   if (kind === 'cycle') return mergeCycles(local as Cycle, remote as Cycle)
-  const l = local as PuzzleSet | Puzzle
-  const r = remote as PuzzleSet | Puzzle
+  const l = local as PuzzleSet | Folder | Puzzle
+  const r = remote as PuzzleSet | Folder | Puzzle
   return r.updatedAt > l.updatedAt ? r : l
 }
 

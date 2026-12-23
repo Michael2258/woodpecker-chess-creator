@@ -18,6 +18,8 @@ export interface SkippedSection {
 export interface MarkdownImport {
   /** Text of the first "# " heading, or '' when there is none. */
   name: string
+  /** From an optional "**Folder:**" line above the first puzzle, or ''. */
+  folder: string
   puzzles: ImportedPuzzle[]
   skipped: SkippedSection[]
 }
@@ -34,6 +36,9 @@ export interface MarkdownImport {
  *     30. ... Rxh2+ 31. Kxh2 Rh8#
  *     ```
  *
+ * A "**Folder:** Openings" line above the first "## " names the folder a new
+ * set goes in.
+ *
  * The title falls back to the heading, the note is optional ("(none)" counts
  * as empty), "Ticks" optionally lists the moves marked with a ✓ in the book
  * (each worth a point; separated by commas), and the fenced block holds a PGN with a [FEN] header. Sections
@@ -43,6 +48,9 @@ export interface MarkdownImport {
 export function parseMarkdownPuzzles(text: string): MarkdownImport {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const name = lines.find((l) => /^#\s+\S/.test(l))?.replace(/^#\s+/, '').trim() ?? ''
+
+  const firstSection = lines.findIndex((l) => /^##\s+\S/.test(l))
+  const folder = field(firstSection < 0 ? lines : lines.slice(0, firstSection), 'Folder') ?? ''
 
   const sections: { heading: string; body: string[] }[] = []
   let current: { heading: string; body: string[] } | null = null
@@ -85,7 +93,7 @@ export function parseMarkdownPuzzles(text: string): MarkdownImport {
       ...(ticks.length ? { ticks } : {}),
     })
   }
-  return { name, puzzles, skipped }
+  return { name, folder, puzzles, skipped }
 }
 
 /** Contents of the first ``` block in the section, or null. */

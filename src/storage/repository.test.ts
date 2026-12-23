@@ -147,4 +147,33 @@ describe('repository', () => {
     const [a] = (await repo.getCycle(c.id))!.attempts
     expect([a.sessionId, a.firstMove, a.ticksSeen]).toEqual(['s1', true, [true]])
   })
+
+  it('groups sets in folders without mixing the two up', async () => {
+    const folder = await repo.createFolder(' Openings ')
+    const loose = await repo.createSet('Easy')
+    const inside = await repo.createSet('Catalan', '', folder.id)
+    expect((await repo.listFolders()).map((f) => f.name)).toEqual(['Openings'])
+    expect((await repo.listSets()).map((s) => [s.name, s.folderId])).toEqual([['Catalan', folder.id], ['Easy', undefined]])
+    expect(await repo.getSet(folder.id)).toBeUndefined()
+
+    await repo.moveSet(loose.id, folder.id)
+    await repo.moveSet(inside.id, null)
+    expect((await repo.getSet(loose.id))?.folderId).toBe(folder.id)
+    expect(await repo.getSet(inside.id)).not.toHaveProperty('folderId')
+
+    await expect(repo.createFolder('')).rejects.toThrow(/name/)
+    await expect(repo.createFolder('openings')).rejects.toThrow(/already/)
+    await repo.renameFolder(folder.id, 'OPENINGS')
+    expect((await repo.findFolder('openings'))?.name).toBe('OPENINGS')
+  })
+
+  it('keeps the sets of a deleted folder', async () => {
+    const folder = await repo.createFolder('Openings')
+    const set = await repo.createSet('Catalan', '', folder.id)
+    await repo.addPuzzle(set.id, { fen: FEN, solution: ['Qxf7#'] })
+    await repo.deleteFolder(folder.id)
+    expect(await repo.listFolders()).toEqual([])
+    expect((await repo.getSet(set.id))?.folderId).toBeUndefined()
+    expect(await repo.listPuzzles(set.id)).toHaveLength(1)
+  })
 })

@@ -1,5 +1,5 @@
 import Dexie from 'dexie'
-import type { Attempt, Cycle, Id, Puzzle, PuzzleSet } from '../model/types'
+import { isFolder, type Attempt, type Cycle, type Folder, type Id, type Puzzle, type PuzzleSet } from '../model/types'
 import { normalizeSolution } from '../chess/puzzle'
 import type { WoodpeckerDB } from './db'
 
@@ -16,20 +16,72 @@ export interface PuzzleInput {
 /** All reads and writes go through here, so the UI never touches tables directly. */
 export function createRepository(db: WoodpeckerDB, now: () => number = Date.now) {
   return {
+    // ---- Folders ----
+    /** All folders, by name. */
+    async listFolders(): Promise<Folder[]> {
+      const folders = (await db.sets.toArray()).filter(isFolder)
+      return folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    },
+
+    async createFolder(name: string): Promise<Folder> {
+      const trimmed = name.trim()
+      if (!trimmed) throw new Error('A folder needs a name.')
+      return db.transaction('rw', db.sets, async () => {
+        if (await this.findFolder(trimmed)) throw new Error(`You already have a folder called "${trimmed}".`)
+        const t = now()
+        const folder: Folder = { id: newId(), type: 'folder', name: trimmed, description: '', createdAt: t, updatedAt: t }
+        await db.sets.add(folder)
+        return folder
+      })
+    },
+
+    /** The folder with this name, ignoring case, if there is one. */
+    async findFolder(name: string): Promise<Folder | undefined> {
+      const wanted = name.trim().toLowerCase()
+      return (await this.listFolders()).find((f) => f.name.toLowerCase() === wanted)
+    },
+
+    async renameFolder(id: Id, name: string) {
+      const trimmed = name.trim()
+      if (!trimmed) throw new Error('A folder needs a name.')
+      await db.transaction('rw', db.sets, async () => {
+        const same = await this.findFolder(trimmed)
+        if (same && same.id !== id) throw new Error(`You already have a folder called "${trimmed}".`)
+        await db.sets.update(id, { name: trimmed, updatedAt: now() })
+      })
+    },
+
+    /** Deletes only the folder. The sets in it are kept, outside any folder. */
+    async deleteFolder(id: Id) {
+      await db.transaction('rw', db.sets, async () => {
+        const inside = (await this.listSets()).filter((s) => s.folderId === id)
+        await Promise.all(inside.map((s) => this.moveSet(s.id, null)))
+        await db.sets.delete(id)
+      })
+    },
+
+    /** Puts a set in a folder, or takes it out of its folder with null. */
+    async moveSet(setId: Id, folderId: Id | null) {
+      const changes: Partial<PuzzleSet> = { folderId: folderId ?? undefined, updatedAt: now() }
+      await db.sets.update(setId, changes)
+    },
+
     // ---- Sets ----
     async listSets(): Promise<PuzzleSet[]> {
-      return db.sets.orderBy('updatedAt').reverse().toArray()
+      const records = await db.sets.orderBy('updatedAt').reverse().toArray()
+      return records.filter((r): r is PuzzleSet => !isFolder(r))
     },
 
     async getSet(id: Id): Promise<PuzzleSet | undefined> {
-      return db.sets.get(id)
+      const record = await db.sets.get(id)
+      return record && !isFolder(record) ? record : undefined
     },
 
-    async createSet(name: string, description = ''): Promise<PuzzleSet> {
+    async createSet(name: string, description = '', folderId?: Id): Promise<PuzzleSet> {
       const trimmed = name.trim()
       if (!trimmed) throw new Error('A set needs a name.')
       const t = now()
-      const set: PuzzleSet = { id: newId(), name: trimmed, description, createdAt: t, updatedAt: t }
+      const set: PuzzleSet = { id: newId(), name: trimmed, description, ...(folderId ? { folderId } : {}), createdAt: t, updatedAt: t }
       await db.sets.add(set)
       return set
     },

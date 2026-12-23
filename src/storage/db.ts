@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Cycle, Puzzle, PuzzleSet } from '../model/types'
+import type { Cycle, Folder, Puzzle, PuzzleSet } from '../model/types'
 
 /**
  * What this device last agreed with the cloud for one record: a fingerprint
@@ -19,7 +19,8 @@ export interface SyncMeta {
 
 /** Browser database (IndexedDB). Works offline; cloud sync is optional. */
 export class WoodpeckerDB extends Dexie {
-  sets!: EntityTable<PuzzleSet, 'id'>
+  /** Sets, and the folders that group them. */
+  sets!: EntityTable<PuzzleSet | Folder, 'id'>
   puzzles!: EntityTable<Puzzle, 'id'>
   cycles!: EntityTable<Cycle, 'id'>
   syncShadow!: EntityTable<SyncShadow, 'key'>

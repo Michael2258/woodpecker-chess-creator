@@ -4,7 +4,7 @@ import { countBackup, exportBackup, parseBackup, restoreBackup, type Backup, typ
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const describe = (c: BackupCounts) =>
-  `${plural(c.sets, 'set')}, ${plural(c.puzzles, 'puzzle')}, ${plural(c.cycles, 'cycle')}, ${plural(c.attempts, 'solved attempt')}`
+  `${c.folders ? `${plural(c.folders, 'folder')}, ` : ''}${plural(c.sets, 'set')}, ${plural(c.puzzles, 'puzzle')}, ${plural(c.cycles, 'cycle')}, ${plural(c.attempts, 'solved attempt')}`
 
 function fileName(at: number) {
   const d = new Date(at)

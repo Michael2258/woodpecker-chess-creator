@@ -19,6 +19,8 @@ npm run build   # type-check and build for production
 - `src/chess/` – puzzle parsing (FEN/PGN) and move checking, built on chess.js
 - `src/storage/` – browser database (Dexie) and the repository the UI uses
 - `src/pages/`, `src/components/` – screens (sets, set detail, puzzle editor) and the board components
+- Folders group sets on the home page. They live in the sets table with `type: 'folder'`, and a set points to its
+  folder with `folderId`. Deleting a folder keeps its sets.
 - `src/router.ts` – hash-based routes, so links and refreshes work on any static host
 
 ## Points and reports
